@@ -1,0 +1,35 @@
+name: Setup bot
+
+# One-off: point the bot at the Vercel webhook, refresh its descriptions, and optionally announce an update.
+on:
+  workflow_dispatch:
+    inputs:
+      announce:
+        description: 'Send the update announcement to known chats'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Set webhook + descriptions
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+        run: node scripts/set-webhook.mjs
+      - name: Announce
+        if: ${{ inputs.announce }}
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: |
+          git fetch --depth=1 origin state
+          node scripts/announce.mjs
