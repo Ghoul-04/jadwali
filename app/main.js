@@ -362,14 +362,14 @@ function luckFor(e) {
 }
 
 // ───────── love notes (خلود only, in the app only) ─────────
-const loveNote = () => (state.profile === 'standard' && !state.peek ? loveNoteFor(Z().dateStr) : null);
+const loveNote = () => { const z = Z(); return state.profile === 'standard' && !state.peek ? loveNoteFor(z.dateStr, z.minutes) : null; };
 function loveEnvelope() {
   const n = loveNote();
   if (!n) return '';
   const read = localStorage.getItem('jadwali.love') === n.id;
   return `<button class="love-env ${read ? 'read' : ''} rise" data-act="openLove" aria-label="رسالة إلچ من محمد">
     <span class="env-seal" aria-hidden="true">${fruitSVG('dragon', 30)}</span>
-    <span class="env-txt"><b>${read ? 'بيت اليوم 💌' : 'رسالة إلچ 💌'}</b><small>${read ? 'دوسي حتى تقريه مرة ثانية' : 'من محمد، لعيونچ'}</small></span>
+    <span class="env-txt"><b>${read ? 'بيت اليوم 💌' : 'رسالة إلچ 💌'}</b><small>${read ? 'وكل ساعة يجيچ بيت جديد' : 'من محمد، لعيونچ'}</small></span>
     <span class="env-hearts" aria-hidden="true"><i>♥</i><i>♥</i><i>♥</i></span>
   </button>`;
 }
@@ -853,7 +853,7 @@ function newsHTML() {
         <li><span>⚡</span><span><b>البوت صار يجاوب فوراً</b>: ${f ? 'دوسي' : 'دوس'} «الامتحان الجاي» وتعرف شكد باقي</span></li>
         <li><span>🪶</span><span><b>التطبيق صار أخف وأسرع</b>، وترتيبه أهدأ</span></li>
         <li><span>👀</span><span><b>امتحانات ${esc(prof(other(state.profile)).name)}</b> تطلع بالجرس وبصفحة «سوه»</span></li>
-        ${state.profile === 'standard' ? '<li><span>💌</span><span>وأكو <b>مفاجأة صغيرة</b> تطلعلچ كل كم يوم…</span></li>' : ''}
+        ${state.profile === 'standard' ? '<li><span>💌</span><span>وأكو <b>مفاجأة صغيرة</b> تطلعلچ كل ساعة…</span></li>' : ''}
       </ul>
       <button class="btn primary" data-act="closeNews">يلا نشوف 🚀</button>
     </div>`;

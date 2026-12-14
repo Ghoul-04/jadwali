@@ -15,9 +15,9 @@ export const VERSES = [
   { poet: 'ابن زيدون', era: 'أندلسي', lines: ['إنّي ذكرتُكِ بالزّهراءِ مشتاقاً', 'والأفقُ طلقٌ ومرأى الأرضِ قد راقا'] },
 ];
 
-/** The note for a Baghdad date, or null on off days (every second day only — not too often). */
-export function loveNoteFor(dateStr) {
+/** A new note every hour (Baghdad time): the envelope comes back sealed each hour with the next verse. */
+export function loveNoteFor(dateStr, minutes = 0) {
   const day = Math.round(Date.parse(`${dateStr}T00:00:00Z`) / 86400000);
-  if (day % 2) return null;
-  return { id: `love|${dateStr}`, ...VERSES[(day / 2) % VERSES.length] };
+  const hour = Math.floor(minutes / 60);
+  return { id: `love|${dateStr}|${hour}`, ...VERSES[(day * 24 + hour) % VERSES.length] };
 }

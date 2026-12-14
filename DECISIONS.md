@@ -105,7 +105,7 @@ Judgement calls made while building جدولي, so any of them can be revisited.
 53. **Cross-user sync of schedule edits was removed.** It depended on the cron bot, and with a webhook there's no storage. Edits stay per user (CloudStorage). Official changes go in `data/schedule.json`, which updates the app and the bot together. `bot.yml`, `bot/run.mjs` and `scripts/broadcast.mjs` were deleted. The `state` branch is no longer read.
 54. **Performance**: removed every `backdrop-filter`, the 60 px blurred animated aurora, and infinite animations on small tiles, halos, glow windows and the hero glow. Font weights were trimmed (5 instead of 7). The Telegram script is `defer`. Ring ticks update every 10 s instead of every second.
 55. **Tidier screens**: the partner's exam line moved off "هسه/باجر" into the bell, «سوه» and the exams page.
-56. **Love notes (خلود only, app only)**: 12 classical public-domain verses (Jahili, Umayyad, Abbasid, Andalusian: امرؤ القيس، عنترة، الأعشى، قيس، جميل، جرير، عمر بن أبي ربيعة، بشار، المتنبي، ابن زيدون). They appear **every second day** as a sealed envelope "رسالة إلچ 💌 — من محمد" on «هسه» and open into a paper note with the lines fading in. They are never sent by the bot, and no modern (copyrighted) poets are used.
+56. **Love notes (خلود only, app only)**: 12 classical public-domain verses (Jahili, Umayyad, Abbasid, Andalusian: امرؤ القيس، عنترة، الأعشى، قيس، جميل، جرير، عمر بن أبي ربيعة، بشار، المتنبي، ابن زيدون). At محمد's request a **new note appears every hour** (Baghdad time; the 12 verses cycle) as a sealed envelope "رسالة إلچ 💌 — من محمد" on «هسه» and open into a paper note with the lines fading in. They are never sent by the bot, and no modern (copyrighted) poets are used.
 
 ## Repo & security
 
