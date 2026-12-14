@@ -23,9 +23,12 @@ export function daysBetween(a, b) {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 }
 
-export function examsFor(data, profileId) {
+/** Exam kinds in the data → Iraqi label. */
+export const KIND_LABEL = { midterm: 'المد', final: 'الفاينل' };
+
+export function examsFor(data, profileId, kind = null) {
   return (data.exams || [])
-    .filter((e) => e && e.date && takesSubject(data, profileId, e.subject))
+    .filter((e) => e && e.date && takesSubject(data, profileId, e.subject) && (!kind || e.kind === kind))
     .map((e) => ({ ...e, start: e.time ? toMin(e.time) : null, dayKey: dayKeyOf(e.date) }))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? 0) - (b.start ?? 0));
 }
@@ -42,10 +45,10 @@ export function examDoneAt(data, e) {
  * All of a profile's exams with their state at `now`, plus the next one and the free study days between exams.
  * season = there is still an exam to come; allDone = every exam is over.
  */
-export function examTimeline(data, profileId, now = new Date()) {
+export function examTimeline(data, profileId, now = new Date(), kind = null) {
   const z = zonedNow(now, data.timezone);
   const t = now.getTime();
-  const list = examsFor(data, profileId).map((e) => ({
+  const list = examsFor(data, profileId, kind).map((e) => ({
     ...e,
     done: t >= examDoneAt(data, e),
     dayDiff: daysBetween(z.dateStr, e.date),
@@ -61,7 +64,13 @@ export function examTimeline(data, profileId, now = new Date()) {
   return { today: z.dateStr, list, next, gaps, season: !!next, allDone: list.length > 0 && !next };
 }
 
-/** Show the one-time "خلصت المد" celebration? */
+/** The exam season that matters now: the kind of the next exam, else the kind of the last one. */
+export function activeKind(data, profileId, now = new Date()) {
+  const tl = examTimeline(data, profileId, now);
+  return (tl.next || tl.list[tl.list.length - 1])?.kind || 'midterm';
+}
+
+/** Show the one-time "خلصت المد / الفاينل" celebration? */
 export function celebrationDue(tl, alreadyCelebrated) {
   return tl.allDone && !alreadyCelebrated;
 }

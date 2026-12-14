@@ -1,52 +1,49 @@
+// Webhook bot replies + final exams (mocked clock, Baghdad time).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { processUpdates, emptyShared, emptyPrivate, encrypt, decrypt } from '../bot/run.mjs';
+import { readFileSync } from 'node:fs';
+import { botReply } from '../core/bot.js';
+import { examsFor } from '../core/exams.js';
 
-const msg = (id, chat, extra) => ({ update_id: id, message: { chat: { id: chat, type: 'private' }, from: { first_name: 'x' }, ...extra } });
-const sync = (id, chat, payload) => msg(id, chat, { web_app_data: { data: JSON.stringify(payload) } });
+const data = JSON.parse(readFileSync(new URL('../data/schedule.json', import.meta.url), 'utf8'));
+const at = (iso) => new Date(`${iso}:00+03:00`);
+const say = (text, now = at('2026-12-14T10:00')) => botReply(data, { message: { chat: { id: 7, type: 'private' }, text } }, now);
 
-test('sync: claims profile, shares edits and tells the partner (with their fruit)', () => {
-  const priv = emptyPrivate(), shared = emptyShared();
-  processUpdates([sync(1, 111, { v: 1, profile: 'standard', prefs: { shift: 'morning' } })], priv, shared, 'https://x/');
-  const out = processUpdates([sync(2, 222, {
-    v: 1, profile: 'carrier', prefs: { shift: 'morning', heatTrack: 'morning', labGroup: 'A' },
-    edits: [{ id: 'abcd1', stream: 'stage4_morning', op: 'update', key: 'stage4_morning:mon:S2:equipment:lecture', set: { room: 'قاعة 7' } },
-      { id: 'bad', stream: 'nope', op: 'add' }],
-  })], priv, shared, 'https://x/');
-  assert.equal(priv.offset, 3);
-  assert.deepEqual(Object.keys(priv.chats).sort(), ['111', '222']); // remembered for announcements
-  assert.deepEqual(priv.claims, { standard: '111', carrier: '222' });
-  assert.equal(shared.edits.length, 1);
-  assert.equal(shared.people.carrier.labGroup, 'A');
-  assert.equal(out.length, 2); // confirmation + partner notice
-  assert.match(out[0].text, /🐉/);
-  assert.equal(out[1].chat_id, '111');
-  assert.match(out[1].text, /عدّل الجدول/);
-  // stranger can't take a claimed profile
-  const s = processUpdates([sync(3, 999, { v: 1, profile: 'carrier', edits: [{ id: 'zzzz1', stream: 'stage4_morning', op: 'remove', key: 'k' }] })], priv, shared);
-  assert.match(s[0].text, /مربوط/);
-  assert.equal(shared.edits.length, 1);
-  // revert
-  processUpdates([sync(4, 222, { v: 1, profile: 'carrier', prefs: {}, edits: [{ id: 'abcd1', op: 'revert' }] })], priv, shared);
-  assert.equal(shared.edits.length, 0);
+test('finals: محمد has heat1 (9 Jan), not control; خلود has control (10 Jan); all at 9:00', () => {
+  const mo = examsFor(data, 'carrier', 'final').map((e) => `${e.date} ${e.subject}`);
+  assert.deepEqual(mo, ['2026-12-27 refining', '2026-12-30 units', '2027-01-05 reactors', '2027-01-09 heat1', '2027-01-13 equipment']);
+  const kh = examsFor(data, 'standard', 'final').map((e) => e.subject);
+  assert.deepEqual(kh, ['refining', 'units', 'reactors', 'control', 'equipment']);
+  assert.ok(examsFor(data, 'standard', 'final').every((e) => e.time === '09:00'));
 });
 
-test('update announcement goes out once per chat on its next message', () => {
-  const priv = emptyPrivate(), shared = emptyShared();
-  const a = processUpdates([msg(1, 5, { text: 'هلا' })], priv, shared, 'https://x/');
-  assert.match(a[0].text, /تحدّث وتطوّر/);
-  assert.ok(a[0].reply_markup.keyboard);
-  const b = processUpdates([msg(2, 5, { text: 'هلا ثاني' })], priv, shared, 'https://x/');
-  assert.doesNotMatch(b[0].text, /تحدّث وتطوّر/);
-  priv.chats['6'] = { name: 'y', ann: 'u01-midterms' }; // already got it from the broadcast script
-  const c = processUpdates([msg(3, 6, { text: '/start' })], priv, shared, 'https://x/');
-  assert.doesNotMatch(c[0].text, /تحدّث وتطوّر/);
+test('bot: /start asks who you are; picking a fruit gives the menu', () => {
+  const a = say('/start');
+  assert.equal(a.method, 'sendMessage');
+  assert.match(a.text, /منو أنت/);
+  assert.deepEqual(a.reply_markup.keyboard[0].map((b) => b.text), ['🐉 أنا محمد', '🍑 أنا خلود']);
+  const b = say('🐉 أنا محمد');
+  assert.equal(b.reply_markup.keyboard[0][0].text, '🐉 اليوم');
+  assert.equal(b.reply_markup.keyboard[2][0].web_app.url, 'https://ghoul-04.github.io/jadwali/');
 });
 
-test('private state round-trips through encryption', () => {
-  const p = { offset: 5, users: { 1: { profile: 'carrier' } }, claims: {} };
-  const enc = encrypt(p, 'tok');
-  assert.ok(!enc.includes('carrier'));
-  assert.deepEqual(decrypt(enc, 'tok'), p);
-  assert.throws(() => decrypt(enc, 'other'));
+test('bot: nearest exam + days left (Mon 14 Dec → refining final Sun 27/12, 13 days)', () => {
+  const r = say('🐉 الامتحان الجاي');
+  assert.match(r.text, /تكرير النفط 1/);
+  assert.match(r.text, /الأحد 27\/12 · 9:00 ص/);
+  assert.match(r.text, /باقي <b>13 يوم<\/b>/);
+  assert.match(r.text, /🍑 خلود وياك بنفس الامتحان/);
+  const k = say('🍑 الامتحان الجاي', at('2027-01-09T12:00'));
+  assert.match(k.text, /ديناميكية العمليات/);
+  assert.match(k.text, /باقي <b>21 ساعة<\/b>/);
+});
+
+test('bot: today / tomorrow / all exams', () => {
+  assert.match(say('🐉 اليوم').text, /تصميم معدات/); // Monday S2
+  assert.match(say('🍑 باجر', at('2026-12-26T20:00')).text, /امتحان تكرير النفط 1.*الفاينل/);
+  assert.match(say('🐉 باجر', at('2026-12-31T20:00')).text, /عطلة/); // Friday
+  const all = say('🐉 كل الامتحانات').text;
+  assert.match(all, /— الفاينل —/);
+  assert.match(all, /انتقال الحرارة 1/);
+  assert.doesNotMatch(all, /ديناميكية/);
 });

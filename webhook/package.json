@@ -1,0 +1,6 @@
+{
+  "name": "shno-bajer-bot",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "20.x" }
+}

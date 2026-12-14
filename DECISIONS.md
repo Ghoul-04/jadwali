@@ -94,6 +94,19 @@ Judgement calls made while building جدولي, so any of them can be revisited.
 48. **Fruits:** محمد = dragon fruit, خلود = peach. They're drawn as inline SVG in one shared style (plum outline, top-left light, shared leaf greens, the same small face). Below 30 px they switch to a simplified version without the face, to stay crisp at 20 px. They replace the photo avatars everywhere. The real photos remain only as small benzene-ring badges on the first-run picker. The peek button is icon-only (the other person's fruit, `aria-label` "جدول خلود/محمد") and wobbles with haptics on tap. Telegram texts (share, bot replies) use 🍑/🐉.
 49. **Good-luck lines** rotate deterministically by date + exam id (6 per gender), so they don't repeat on consecutive days.
 
+## Update 02 (finals, instant bot, lighter UI, love notes)
+
+50. **Finals** come from the department PDF (1st semester 2026–27): 4th stage, Bologna system (our subjects match «تصميم مفاعلات 1»), all at 09:00. Heat 1 is taken with the 3rd stage on 9 Jan. Exams carry `kind` (`midterm` / `final`). The exams page has a kind switcher, and celebrations are per kind, only within 10 days of that kind's last exam.
+51. **Why the bot was slow**: it ran on GitHub Actions cron, which GitHub runs rarely (4×/22 h observed). It's replaced by a **Vercel webhook** (`webhook/api/telegram.js`, project `shno-bajer-bot`), which answers in under a second.
+    - The webhook has **no bot token**: it returns the Bot API call in the HTTP response, and Telegram executes it.
+    - It checks Telegram's `secret_token` header.
+    - It loads `core/bot.js` + the data from GitHub Pages (cached 5 min), so pushing to the repo updates the bot with no redeploy.
+52. **Stateless bot**: the profile rides on the fruit in the keyboard buttons (🐉/🍑). Buttons: اليوم، باجر، الامتحان الجاي (days/hours left, the exam after it, the partner's nearest exam), كل الامتحانات, open the app, change account. Lab group/track use defaults in the bot.
+53. **Cross-user sync of schedule edits was removed.** It depended on the cron bot, and with a webhook there's no storage. Edits stay per user (CloudStorage). Official changes go in `data/schedule.json`, which updates the app and the bot together. `bot.yml`, `bot/run.mjs` and `scripts/broadcast.mjs` were deleted. The `state` branch is no longer read.
+54. **Performance**: removed every `backdrop-filter`, the 60 px blurred animated aurora, and infinite animations on small tiles, halos, glow windows and the hero glow. Font weights were trimmed (5 instead of 7). The Telegram script is `defer`. Ring ticks update every 10 s instead of every second.
+55. **Tidier screens**: the partner's exam line moved off "هسه/باجر" into the bell, «سوه» and the exams page.
+56. **Love notes (خلود only, app only)**: 12 classical public-domain verses (Jahili, Umayyad, Abbasid, Andalusian: امرؤ القيس، عنترة، الأعشى، قيس، جميل، جرير، عمر بن أبي ربيعة، بشار، المتنبي، ابن زيدون). They appear **every second day** as a sealed envelope "رسالة إلچ 💌 — من محمد" on «هسه» and open into a paper note with the lines fading in. They are never sent by the bot, and no modern (copyrighted) poets are used.
+
 ## Repo & security
 
 26. `.env` and `PROMPT.md` are in `.gitignore` from the first commit. `.githooks/pre-commit` scans staged files and `.githooks/pre-push` scans every pushed commit (files and message) for the token read from `.env`; either one aborts. The hooks are enabled with `git config core.hooksPath .githooks`.

@@ -31,7 +31,13 @@
     { "id": "mid-control",   "kind": "midterm", "subject": "control",   "date": "2026-11-19", "time": "09:00" },
     { "id": "mid-reactors",  "kind": "midterm", "subject": "reactors",  "date": "2026-11-22", "time": null },
     { "id": "mid-refining",  "kind": "midterm", "subject": "refining",  "date": "2026-11-25", "time": null },
-    { "id": "mid-units",     "kind": "midterm", "subject": "units",     "date": "2026-12-01", "time": null }
+    { "id": "mid-units",     "kind": "midterm", "subject": "units",     "date": "2026-12-01", "time": null },
+    { "id": "fin-refining",  "kind": "final", "subject": "refining",  "date": "2026-12-27", "time": "09:00" },
+    { "id": "fin-units",     "kind": "final", "subject": "units",     "date": "2026-12-30", "time": "09:00" },
+    { "id": "fin-reactors",  "kind": "final", "subject": "reactors",  "date": "2027-01-05", "time": "09:00" },
+    { "id": "fin-heat1",     "kind": "final", "subject": "heat1",     "date": "2027-01-09", "time": "09:00" },
+    { "id": "fin-control",   "kind": "final", "subject": "control",   "date": "2027-01-10", "time": "09:00" },
+    { "id": "fin-equipment", "kind": "final", "subject": "equipment", "date": "2027-01-13", "time": "09:00" }
   ],
   "streams": {
     "stage4_morning": {

@@ -12,8 +12,8 @@ const at = (iso) => new Date(`${iso}:00+03:00`);
 const ids = (list) => list.map((e) => e.subject);
 
 test('1. محمد has 4 exams (no control); خلود has all 5 incl. control Thu 19 Nov 9:00', () => {
-  assert.deepEqual(ids(examsFor(data, 'carrier')), ['equipment', 'reactors', 'refining', 'units']);
-  const kh = examsFor(data, 'standard');
+  assert.deepEqual(ids(examsFor(data, 'carrier', 'midterm')), ['equipment', 'reactors', 'refining', 'units']);
+  const kh = examsFor(data, 'standard', 'midterm');
   assert.deepEqual(ids(kh), ['equipment', 'control', 'reactors', 'refining', 'units']);
   const c = kh.find((e) => e.subject === 'control');
   assert.equal(c.date, '2026-11-19');
@@ -64,9 +64,9 @@ test('4. Exam-day morning: Thu 19 only خلود; Mon 16 both', () => {
 });
 
 test('5. After 1 Dec the season is over and the celebration is due once', () => {
-  const during = examTimeline(data, 'carrier', at('2026-12-01T10:00'));
+  const during = examTimeline(data, 'carrier', at('2026-12-01T10:00'), 'midterm');
   assert.equal(during.season, true);
-  const after = examTimeline(data, 'carrier', at('2026-12-01T15:00'));
+  const after = examTimeline(data, 'carrier', at('2026-12-01T15:00'), 'midterm');
   assert.equal(after.season, false);
   assert.equal(after.next, null);
   assert.equal(after.allDone, true);
@@ -76,7 +76,7 @@ test('5. After 1 Dec the season is over and the celebration is due once', () => 
 });
 
 test('study gaps, focus suggestion and done state', () => {
-  const tl = examTimeline(data, 'carrier', at('2026-11-17T10:00'));
+  const tl = examTimeline(data, 'carrier', at('2026-11-17T10:00'), 'midterm');
   assert.deepEqual(tl.list.map((e) => e.done), [true, false, false, false]);
   assert.deepEqual(tl.gaps.map((g) => g.days), [5, 2, 5]); // 17–21, 23–24, 26–30
   assert.equal(tl.gaps[0].left, 5);

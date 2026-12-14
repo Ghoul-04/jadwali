@@ -2,6 +2,7 @@
 import * as S from '../core/schedule.js';
 import * as X from '../core/exams.js';
 import { fruitSVG } from './fruits.js';
+import { loveNoteFor } from './love.js';
 import { tg, inTelegram, atLeast, canSendData } from './telegram.js';
 import { storage, pruneOverrides } from './storage.js';
 import { voice, dateLabel, greetingFor, countSessions, countClashes } from './i18n.js';
@@ -26,7 +27,7 @@ const state = {
   shared: null,                 // synced edits + people (from the state branch)
   outbox: { edits: [], subjects: {} }, // local edits not yet confirmed by the bot
   examLog: {},                  // { [examId]: { r: reaction, g: grade } }
-  midDone: false,               // end-of-midterms celebration shown
+  party: {},                    // { midterm: true, final: true } celebrations shown
   seen: [],                     // in-app reminder ids already seen
   inbox: false,                 // reminders sheet open
   react: null,                  // exam id for "شلون كان الامتحان؟"
@@ -121,7 +122,8 @@ function applyStored(st) {
   if (st.theme) state.themePref = st.theme;
   if (st.outbox?.edits) state.outbox = { edits: st.outbox.edits, subjects: st.outbox.subjects || {} };
   if (st.examLog && typeof st.examLog === 'object') state.examLog = st.examLog;
-  if (typeof st.midDone === 'boolean') state.midDone = st.midDone;
+  if (st.party && typeof st.party === 'object') state.party = st.party;
+  if (st.midDone === true) state.party.midterm = true;
   if (Array.isArray(st.seen)) state.seen = st.seen;
   if (typeof st.news === 'string') state.news = st.news;
   if (typeof st.dirty === 'boolean') state.dirty = st.dirty;
@@ -141,10 +143,8 @@ function save(what) {
   if (what === 'theme') storage.set('theme', state.themePref);
   if (what === 'outbox') storage.set('outbox', state.outbox);
   if (what === 'examLog') storage.set('examLog', state.examLog);
-  if (what === 'midDone') storage.set('midDone', state.midDone);
   if (what === 'seen') storage.set('seen', state.seen.slice(-60));
   // Anything the other person needs to know makes the app "dirty" until synced.
-  if (['profile', 'settings', 'clash', 'outbox'].includes(what) && !state.dirty) { state.dirty = true; storage.set('dirty', true); }
 }
 
 // ───────── theme ─────────
@@ -238,6 +238,7 @@ function renderTabs() {
 
 function syncBack() {
   if (state.editing) tg.back.show(() => act.editClose());
+  else if (state.loveOpen) tg.back.show(() => act.closeLove());
   else if (state.react) tg.back.show(() => act.closeReact());
   else if (state.inbox) tg.back.show(() => act.closeInbox());
   else if (state.sheet) tg.back.show(() => closeSheet());
@@ -317,7 +318,7 @@ function examCard(e, { when, luck = '' } = {}) {
     <div class="exam-sky" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     <div class="exam-orb" aria-hidden="true"><span class="orb-ring"></span><span class="orb-ring r2"></span>${tile(d, e.subject, { size: 'lg' })}</div>
     <div class="exam-body">
-      <span class="exam-k">${icons.pencil()}<span>امتحان المد · ${esc(when)}</span></span>
+      <span class="exam-k">${icons.pencil()}<span>امتحان ${X.KIND_LABEL[e.kind] || ''} · ${esc(when)}</span></span>
       <h2>${esc(sub.name)}</h2>
       <p class="exam-time">${e.start != null ? t12(e.start) : '<span class="muted">الوقت ما متبلغ بعد</span>'}</p>
       ${left != null && left > 0 && left < 2 * 86400 ? `<p class="exam-count"><b data-until="${startEpoch}">${U.clock(left)}</b><small>للبداية</small></p>` : ''}
@@ -337,7 +338,7 @@ function examBanner({ skipDate = null } = {}) {
   const focus = state.peek ? null : X.focusSuggestion(d, viewId(), now());
   const done = tl.list.filter((x) => x.done).length;
   const big = e.dayDiff <= 0 ? 'اليوم' : e.dayDiff === 1 ? 'باجر' : e.dayDiff === 2 ? 'يومين' : String(e.dayDiff);
-  return `<button class="exam-banner s-${e.subject} rise" data-act="openExams" aria-label="امتحانات المد">
+  return `<button class="exam-banner s-${e.subject} rise" data-act="openExams" aria-label="الامتحانات">
     ${tile(d, e.subject, { size: 'sm' })}
     <span class="eb-txt"><b>امتحان ${esc(X.examNick(d, e.subject))}</b>
       <small>${X.dayWord(e.dayDiff, e.dayKey)}${e.dayDiff >= 2 ? ` ${shortDate(e.date)}` : ''} · ${esc(X.examTimeText(e))}</small>
@@ -358,6 +359,34 @@ const noEmoji = (s) => String(s).replace(/\s*(🍑|🐉)$/u, '');
 
 function luckFor(e) {
   return state.peek ? '' : X.luckLine(prof(viewId()).gender, `${e.date}|${e.id}`);
+}
+
+// ───────── love notes (خلود only, in the app only) ─────────
+const loveNote = () => (state.profile === 'standard' && !state.peek ? loveNoteFor(Z().dateStr) : null);
+function loveEnvelope() {
+  const n = loveNote();
+  if (!n) return '';
+  const read = localStorage.getItem('jadwali.love') === n.id;
+  return `<button class="love-env ${read ? 'read' : ''} rise" data-act="openLove" aria-label="رسالة إلچ من محمد">
+    <span class="env-seal" aria-hidden="true">${fruitSVG('dragon', 30)}</span>
+    <span class="env-txt"><b>${read ? 'بيت اليوم 💌' : 'رسالة إلچ 💌'}</b><small>${read ? 'دوسي حتى تقريه مرة ثانية' : 'من محمد، لعيونچ'}</small></span>
+    <span class="env-hearts" aria-hidden="true"><i>♥</i><i>♥</i><i>♥</i></span>
+  </button>`;
+}
+function loveHTML() {
+  const n = loveNote();
+  if (!n) { state.loveOpen = false; return ''; }
+  return `<div class="scrim" data-act="closeLove"></div>
+    <div class="sheet love-sheet" role="dialog" aria-modal="true" aria-label="بيت شعر من محمد">
+      <div class="sheet-grab"></div>
+      <div class="love-paper">
+        <p class="love-to">إلى خلود ${fruitSVG('peach', 22)}</p>
+        <div class="love-verse">${n.lines.map((l, i) => `<span style="--d:${i}">${l}</span>`).join('')}</div>
+        <p class="love-poet">— ${n.poet} <small>(${n.era})</small></p>
+        <p class="love-from">${fruitSVG('dragon', 22)} من محمد</p>
+      </div>
+      <button class="btn ghost" data-act="closeLove">♥</button>
+    </div>`;
 }
 
 // ───────── views ─────────
@@ -429,7 +458,7 @@ const VIEWS = {
     const todays = X.examTimeline(d, viewId(), now()).list.filter((e) => e.date === z.dateStr && !e.done);
     const g = prof(viewId()).gender;
     const examTop = todays.map((e) => examCard(e, { when: 'اليوم', luck: state.peek ? '' : `بالتوفيق، ${g === 'f' ? 'أنتِ' : 'أنت'} قدها 💪` })).join('');
-    return `${examTop}${examBanner({ skipDate: todays.length ? z.dateStr : null })}${partnerBrief()}${hero}${planExtras(n.plan)}${rest}`;
+    return `${examTop}${loveEnvelope()}${examBanner({ skipDate: todays.length ? z.dateStr : null })}${hero}${planExtras(n.plan)}${rest}`;
   },
 
   tomorrow() {
@@ -457,7 +486,7 @@ const VIEWS = {
     const top = exams.map((e) => examCard({ ...e, dayDiff: X.daysBetween(z.dateStr, e.date) }, { when, luck: luckFor(e) })).join('');
     if (plan === tPlan) html = html.replace('</header>', `</header>${top}`);
     else html += top;
-    html += exams.length ? partnerBrief() : examBanner() + partnerBrief();
+    if (!exams.length) html += examBanner();
     html += summaryLine(plan);
     html += planExtras(plan);
     html += plan.entries.length ? timeline(plan) : `<div class="empty rise">${icons.coffee()}<b>${v.noClass}</b></div>`;
@@ -646,14 +675,6 @@ function viewSettingsPage() {
 
   return `<header class="page-h rise"><h2>الإعدادات</h2><span>تنحفظ ب${storage.backend() === 'cloud' ? 'تيليگرام (CloudStorage)' : 'هالمتصفح'}</span></header>
 
-  <section class="card set sync ${state.dirty ? 'dirty' : 'clean'} rise">
-    <h4>${icons.swap()} المزامنة ويه ${youName} والبوت</h4>
-    <p class="sync-state">${state.dirty ? `<b>${f ? 'عندچ' : 'عندك'} تغييرات ما وصلت بعد</b>${pending ? ` · ${pending} تعديل بالجدول` : ''}` : `${icons.check()}<span>كلشي واصل</span>`}</p>
-    <button class="btn primary" data-act="sync">${icons.swap()}<span>احفظ ودزها للبوت</span></button>
-    <p class="hint">${canSendData
-      ? `التطبيق يتسكر، والتعديل يوصل لـ${youName} أول ما يشتغل البوت على GitHub. هذا ممكن ياخذ من دقائق لساعات، لأن GitHub ما يشغّله بانتظام.`
-      : `المزامنة تشتغل بس من زر «📅 جدولي» اللي <b>تحت مربع الكتابة</b> بالبوت (مو زر القائمة). إذا ما موجود، دز /start للبوت.`}</p>
-  </section>
 
   ${editScheduleCard()}
 
@@ -711,7 +732,10 @@ function viewSettingsPage() {
 // ───────── exams page ─────────
 function viewExamsPage() {
   const d = state.data, id = viewId(), you = other(id);
-  const tl = X.examTimeline(d, id, now());
+  const kinds = [...new Set(X.examsFor(d, id).map((e) => e.kind))];
+  if (!kinds.includes(state.examKind)) state.examKind = X.activeKind(d, id, now());
+  const kind = state.examKind, label = X.KIND_LABEL[kind] || kind;
+  const tl = X.examTimeline(d, id, now(), kind);
   const total = tl.list.length, done = tl.list.filter((e) => e.done).length;
   const chain = tl.list.map((e, i) => `${i ? `<i class="bond ${e.done ? 'done' : ''}"></i>` : ''}<span class="chain-el ${e.done ? 'done' : ''} ${tl.next?.id === e.id ? 'next' : ''}" title="${esc(d.subjects[e.subject].name)}">${tile(d, e.subject, { size: 'xs' })}${e.done ? `<b class="chk">${icons.check()}</b>` : ''}</span>`).join('');
   const rows = [];
@@ -739,10 +763,11 @@ function viewExamsPage() {
       </div>
     </div>`);
   });
-  const pUp = X.examTimeline(d, you, now()).list.filter((e) => !e.done);
-  return `<header class="page-h rise"><h2>امتحانات المد</h2><span>${total ? `${done} من ${total} خلصت` : 'ماكو امتحانات'}</span></header>
+  const pUp = X.examTimeline(d, you, now(), kind).list.filter((e) => !e.done);
+  return `<header class="page-h rise"><h2>امتحانات ${label}</h2><span>${total ? `${done} من ${total} خلصت` : 'ماكو امتحانات'}</span></header>
+    ${kinds.length > 1 ? `<div class="seg kind-seg rise" style="--n:${kinds.length}">${kinds.map((k) => `<button class="${k === kind ? 'on' : ''}" data-act="examKind" data-kind="${k}" aria-pressed="${k === kind}">${X.KIND_LABEL[k] || k}</button>`).join('')}</div>` : ''}
     <div class="chain rise" aria-label="${done} من ${total}">${chain}</div>
-    ${tl.next ? examCard(tl.next, { when: `${X.dayWord(tl.next.dayDiff, tl.next.dayKey)}${tl.next.dayDiff >= 2 ? ` · ${X.daysLeftText(tl.next.dayDiff)}` : ''}`, luck: luckFor(tl.next) }) : `<div class="empty rise">${icons.party()}<b>خلصت المد!</b><span>ولا امتحان باقي 🎉</span></div>`}
+    ${tl.next ? examCard(tl.next, { when: `${X.dayWord(tl.next.dayDiff, tl.next.dayKey)}${tl.next.dayDiff >= 2 ? ` · ${X.daysLeftText(tl.next.dayDiff)}` : ''}`, luck: luckFor(tl.next) }) : `<div class="empty rise">${icons.party()}<b>خلصت ${label}!</b><span>ولا امتحان باقي 🎉</span></div>`}
     <div class="ex-tl">${rows.join('')}</div>
     ${pUp.length ? `<section class="card partner-ex rise"><h4>${fruitSVG(fruitOf(you), 26)} امتحانات ${esc(prof(you).name)}</h4>
       ${pUp.map((e) => `<div class="row-line"><span>${esc(noEmoji(X.partnerExamLine(d, you, e, e.dayDiff)))}</span>${X.takesSubject(d, id, e.subject) ? '' : `<em class="tag">بس إل${prof(you).gender === 'f' ? 'ها' : 'ه'}</em>`}</div>`).join('')}</section>` : ''}
@@ -781,7 +806,6 @@ function inboxItems() {
   for (const e of X.examTimeline(d, me, now()).list.filter((x) => x.done && !state.examLog[x.id])) {
     items.push({ id: `react|${e.id}`, icon: tile(d, e.subject, { size: 'xs' }), act: 'askReact', exam: e.id, text: `شلون كان امتحان ${X.examNick(d, e.subject)}؟`, sub: 'سجّل شعورك والدرجة' });
   }
-  if (state.dirty) items.push({ id: `dirty|${z.dateStr}`, icon: icons.swap(), act: 'openSettings', text: `عندك تغييرات ما وصلت لـ${prof(you).name}`, sub: 'من الإعدادات دوس «احفظ ودزها للبوت»' });
   return items;
 }
 
@@ -815,7 +839,7 @@ function reactHTML() {
 }
 
 // One-time "what's new" notice inside the app (reaches users without the bot needing their chat id).
-const NEWS_ID = 'u01-midterms';
+const NEWS_ID = 'u02-finals';
 function newsHTML() {
   const p = prof(state.profile), f = p.gender === 'f';
   return `<div class="scrim" data-act="closeNews"></div>
@@ -825,11 +849,11 @@ function newsHTML() {
       <h3>«شنو باجر» تحدّث وتطوّر! 🎉</h3>
       <p class="hint">هلا ${esc(p.name)}، هذا الجديد ${f ? 'إلچ' : 'إلك'}:</p>
       <ul class="news-list">
-        <li><span>📝</span><span><b>امتحانات المد</b>: عدّاد للامتحان الجاي، كارت خاص بيوم الامتحان، وأيام الدراسة بين كل امتحانين</span></li>
-        <li><span>🔔</span><span><b>تذكيراتك داخل التطبيق</b>: الجرس فوق</span></li>
-        <li><span>${p.emoji || '🍑'}</span><span><b>فواكه بدل الصور</b>: فاكهة التنين لمحمد والخوخة لخلود</span></li>
-        <li><span>👀</span><span><b>امتحانات ${esc(prof(other(state.profile)).name)}</b> تطلع ${f ? 'عندچ' : 'عندك'} حتى لو مو نفس المادة</span></li>
-        <li><span>💬</span><span>بعد كل امتحان نسأل: <b>شلون كان؟</b></span></li>
+        <li><span>📝</span><span><b>جدول الفاينل</b> انضاف: من 27 كانون الأول، كلها الساعة 9:00 الصبح</span></li>
+        <li><span>⚡</span><span><b>البوت صار يجاوب فوراً</b>: ${f ? 'دوسي' : 'دوس'} «الامتحان الجاي» وتعرف شكد باقي</span></li>
+        <li><span>🪶</span><span><b>التطبيق صار أخف وأسرع</b>، وترتيبه أهدأ</span></li>
+        <li><span>👀</span><span><b>امتحانات ${esc(prof(other(state.profile)).name)}</b> تطلع بالجرس وبصفحة «سوه»</span></li>
+        ${state.profile === 'standard' ? '<li><span>💌</span><span>وأكو <b>مفاجأة صغيرة</b> تطلعلچ كل كم يوم…</span></li>' : ''}
       </ul>
       <button class="btn primary" data-act="closeNews">يلا نشوف 🚀</button>
     </div>`;
@@ -847,16 +871,23 @@ function afterOpen() {
 }
 
 function celebrate() {
-  const tl = X.examTimeline(state.data, state.profile, now());
-  if (!X.celebrationDue(tl, state.midDone)) return;
-  state.midDone = true; save('midDone');
+  // Once per exam kind, and only within 10 days of its last exam (no stale parties).
+  let tl = null, kind = null;
+  for (const k of Object.keys(X.KIND_LABEL)) {
+    const t = X.examTimeline(state.data, state.profile, now(), k);
+    const last = t.list[t.list.length - 1];
+    if (last && X.celebrationDue(t, state.party[k]) && X.daysBetween(last.date, t.today) <= 10) { tl = t; kind = k; break; }
+  }
+  if (!tl) return;
+  state.party[kind] = true; storage.set('party', state.party);
+  const label = X.KIND_LABEL[kind];
   const g = prof(state.profile).gender;
   const el = document.createElement('div');
   el.className = 'celebrate';
   el.innerHTML = `<canvas aria-hidden="true"></canvas>
-    <div class="cel-card" role="dialog" aria-modal="true" aria-label="خلصت المد">
+    <div class="cel-card" role="dialog" aria-modal="true" aria-label="خلصت ${label}">
       <div class="cel-fruits">${fruitSVG('dragon', 92)}${fruitSVG('peach', 92)}</div>
-      <h2>خلصت المد! 🎉</h2>
+      <h2>خلصت ${label}! 🎉</h2>
       <p>${tl.list.length} امتحانات وخلصت. ${g === 'f' ? 'تستاهلين' : 'تستاهل'} راحة حلوة.</p>
       <button class="btn primary" data-act="closeCelebrate">يلا نرتاح</button>
     </div>`;
@@ -926,7 +957,7 @@ function editScheduleCard() {
   const shownEdits = [...(state.shared?.edits || []), ...state.outbox.edits.filter((e) => e.op !== 'revert' && !(state.shared?.edits || []).some((x) => x.id === e.id))];
   return `<section class="card set rise">
     <h4>${icons.edit()} تعديل المواد والمحاضرات</h4>
-    <p class="hint">أي تعديل هنا يتطبق على ${esc(prof(other(me)).name)} هم (نفس المرحلة) بعد المزامنة.</p>
+    <p class="hint">التعديلات تنحفظ بحسابك بتيليگرام، وتطلع بكل صفحات التطبيق. الامتحانات والجدول الرسمي يتحدثون من ملف القسم.</p>
     <div class="day-chips mini">${d.workdays.map((dk) => `<button class="day-chip ${dk === state.editDay ? 'on' : ''}" data-act="editDay" data-day="${dk}"><b>${S.DAY_NAMES[dk].replace('ال', '')}</b></button>`).join('')}</div>
     <div class="ed-list">${list.length ? list.map((x) => `
       <div class="ed-row ${x.edited ? 'is-edited' : ''}">
@@ -970,7 +1001,6 @@ function editSheetHTML() {
         <button class="btn primary" data-act="editSave">${icons.check()}<span>${ed.mode === 'add' ? 'أضف' : 'احفظ التعديل'}</span></button>
         <button class="btn ghost" data-act="editClose">إلغاء</button>
       </div>
-      <p class="hint">بعدها دوس «احفظ ودزها للبوت» حتى يوصل لـ${esc(prof(other(state.profile)).name)}.</p>
     </div>`;
 }
 
@@ -994,6 +1024,7 @@ function renderSheet() {
   const root = $('#sheet-root');
   if (state.editing) { root.innerHTML = editSheetHTML(); return; }
   if (state.newsOpen) { root.innerHTML = newsHTML(); return; }
+  if (state.loveOpen) { root.innerHTML = loveHTML(); return; }
   if (state.react) { root.innerHTML = reactHTML(); return; }
   if (state.inbox) { root.innerHTML = inboxHTML(); return; }
   if (!state.sheet) { root.innerHTML = ''; return; }
@@ -1112,6 +1143,14 @@ const act = {
   },
   closeReact() { state.react = null; renderSheet(); syncBack(); celebrate(); },
   closeCelebrate() { document.querySelector('.celebrate')?.remove(); },
+  openLove() {
+    const n = loveNote(); if (!n) return;
+    try { localStorage.setItem('jadwali.love', n.id); } catch {}
+    state.loveOpen = true; tg.haptic('success');
+    renderSheet(); syncBack();
+  },
+  closeLove() { state.loveOpen = false; renderSheet(); syncBack(); render({ anim: false }); },
+  examKind(el) { state.examKind = el.dataset.kind; tg.haptic('select'); render({ anim: false }); },
   closeNews() {
     state.newsOpen = false; state.news = NEWS_ID; storage.set('news', NEWS_ID);
     renderSheet(); setTimeout(afterOpen, 250);
@@ -1282,7 +1321,7 @@ function tick(force = false) {
     const p = Math.max(0, Math.min(1, (n - from) / Math.max(1, to - from)));
     const bar = el.querySelector('.ring-bar');
     if (bar) bar.style.strokeDashoffset = (+bar.dataset.ringC * (1 - p)).toFixed(1);
-    el.querySelectorAll('.tick').forEach((t, k, all) => t.classList.toggle('lit', k / all.length <= p));
+    if (force || Math.floor(n / 1000) % 10 === 0) el.querySelectorAll('.tick').forEach((t, k, all) => t.classList.toggle('lit', k / all.length <= p));
   });
   const z = Z();
   if (!force && state.profile && !state.sheet && (crossed || z.minutes !== state.lastMinute && z.minutes % 15 === 0)) {
@@ -1303,7 +1342,6 @@ async function boot() {
 
   applyStored(storage.loadLocal());
   recompute();
-  loadShared().then((changed) => { if (changed && state.profile) render({ anim: false }); });
   const forcedProfile = params.get('profile');
   if (forcedProfile === 'carrier' || forcedProfile === 'standard') state.profile = forcedProfile;
   applyTheme();
@@ -1324,7 +1362,7 @@ async function boot() {
     }
   } else if (cloud && state.profile) {
     // First run inside Telegram with local data only → push it up.
-    ['profile', 'settings', 'clash', 'overrides', 'partner', 'theme', 'outbox', 'examLog', 'midDone'].forEach(save);
+    ['profile', 'settings', 'clash', 'overrides', 'partner', 'theme', 'outbox', 'examLog'].forEach(save);
   }
   setTimeout(afterOpen, 700);
 
@@ -1336,9 +1374,8 @@ async function boot() {
   setInterval(tick, 1000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden || !state.profile) return;
-    loadShared().finally(() => render({ anim: false }));
+    render({ anim: false });
   });
-  setInterval(() => loadShared().then((c) => { if (c && state.profile && !state.editing) render({ anim: false }); }), 120000);
 }
 
 document.addEventListener('click', (ev) => {
